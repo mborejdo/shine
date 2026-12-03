@@ -10,3 +10,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - What glows: a transparent backdrop (`--backdrop`, `--subject`), a ring around the subject
   (`--halo`), colours (`--color`, `--tolerance`), a mask (`--mask`) or luminance
   (`--threshold`). `--boost` up to 16x, `--soften`, `--debug` writes the gain map.
+- `--halo-color`: the ring painted into the base too, for dark backgrounds.
+- Missing output folders are created.

@@ -21,6 +21,8 @@ cargo install --git https://github.com/mborejdo/shine --locked
 shine photo.png                            # photo-shine.jpg; a transparent backdrop glows
 shine photo.png --backdrop 0 --halo 80     # only a ring around the subject glows
 shine photo.png --subject 0.3              # the subject lights up a little too
+shine photo.png --background '#0d1117' --backdrop 0 --halo 40 --halo-color '#8b949e'
+                                           # dark backdrop: the ring is painted in too
 shine cloud.png --color '#ff4f00'          # pixels close to this colour glow
 shine image.png --mask glow.png            # white in the mask glows
 shine image.jpg --threshold 0.8            # the brightest parts glow

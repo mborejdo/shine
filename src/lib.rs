@@ -53,6 +53,9 @@ pub enum Glow {
         subject: f32,
         /// Width of a glowing ring outside the subject, in pixels (0 = none).
         halo: f32,
+        /// Paint the ring into the base image in this colour too, so it shows on every
+        /// screen (needed on dark backgrounds, where a gain alone stays dark).
+        halo_color: Option<[u8; 3]>,
     },
     /// Pixels close to one of these colours glow; `tolerance` is the RGB distance (0 to 441)
     /// at which the glow has faded out.
@@ -111,16 +114,18 @@ pub fn shine(img: &RgbaImage, opt: &Options) -> Result<Shine, Error> {
     if w == 0 || h == 0 || w > u32::from(u16::MAX) || h > u32::from(u16::MAX) {
         return Err(Error::Option(format!("{w}x{h}: JPEG sides are 1 to 65535")));
     }
-    let base = flatten(img, opt.background);
+    let mut base = flatten(img, opt.background);
     let mut gain_map = weights(img, &base, &opt.glow)?;
     if opt.soften > 0.0 {
         gain_map = imageops::blur(&gain_map, opt.soften);
     }
-    if let Glow::Alpha { halo, .. } = opt.glow
+    if let Glow::Alpha {
+        halo, halo_color, ..
+    } = opt.glow
         && halo > 0.0
         && has_alpha(img)
     {
-        add_halo(img, &mut gain_map, halo);
+        add_halo(img, &mut gain_map, &mut base, halo, halo_color);
     }
     let sdr = encode(base.as_raw(), w, h, ColorType::Rgb, opt.quality)?;
     let gm = encode(gain_map.as_raw(), w, h, ColorType::Luma, 90)?;
@@ -194,8 +199,15 @@ fn weights(img: &RgbaImage, base: &RgbImage, glow: &Glow) -> Result<GrayImage, E
     })
 }
 
-/// Spreads the subject outward and keeps the part outside it: a ring that fades out.
-fn add_halo(img: &RgbaImage, gm: &mut GrayImage, width: f32) {
+/// Spreads the subject outward and keeps the part outside it: a ring that fades out. With a
+/// colour, the ring is painted into the base as well.
+fn add_halo(
+    img: &RgbaImage,
+    gm: &mut GrayImage,
+    base: &mut RgbImage,
+    width: f32,
+    color: Option<[u8; 3]>,
+) {
     let alpha = GrayImage::from_fn(img.width(), img.height(), |x, y| {
         Luma([img.get_pixel(x, y)[3]])
     });
@@ -203,7 +215,16 @@ fn add_halo(img: &RgbaImage, gm: &mut GrayImage, width: f32) {
     for (x, y, p) in gm.enumerate_pixels_mut() {
         let inside = f32::from(alpha.get_pixel(x, y)[0]) / 255.0;
         let ring = (f32::from(spread.get_pixel(x, y)[0]) / 255.0 * 2.0).min(1.0) * (1.0 - inside);
-        p[0] = p[0].max((smooth(ring) * 255.0).round() as u8);
+        let ring = smooth(ring);
+        p[0] = p[0].max((ring * 255.0).round() as u8);
+        if let Some(c) = color {
+            let b = base.get_pixel_mut(x, y);
+            for i in 0..3 {
+                b[i] = f32::from(c[i])
+                    .mul_add(ring, f32::from(b[i]) * (1.0 - ring))
+                    .round() as u8;
+            }
+        }
     }
 }
 

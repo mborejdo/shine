@@ -60,6 +60,7 @@ fn halo_rings_the_subject_only() {
             backdrop: 0.0,
             subject: 0.0,
             halo: 8.0,
+            halo_color: None,
         },
         ..Options::default()
     };

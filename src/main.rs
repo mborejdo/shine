@@ -28,6 +28,9 @@ struct Args {
     /// A glowing ring this many pixels wide around the subject
     #[arg(long, default_value_t = 0.0)]
     halo: f32,
+    /// Paint the halo into the image in this colour too (for dark backgrounds)
+    #[arg(long)]
+    halo_color: Option<String>,
     /// Pixels close to this colour glow (#rrggbb, repeatable)
     #[arg(long)]
     color: Vec<String>,
@@ -79,6 +82,7 @@ fn run(a: &Args) -> Result<(), String> {
             backdrop: a.backdrop,
             subject: a.subject,
             halo: a.halo,
+            halo_color: a.halo_color.as_deref().map(hex).transpose()?,
         }
     } else {
         Glow::Auto {
@@ -97,6 +101,9 @@ fn run(a: &Args) -> Result<(), String> {
         let stem = a.input.file_stem().unwrap_or_default().to_string_lossy();
         a.input.with_file_name(format!("{stem}-shine.jpg"))
     });
+    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
     std::fs::write(&path, &out.jpeg).map_err(|e| format!("{}: {e}", path.display()))?;
     if a.debug {
         let stem = path.file_stem().unwrap_or_default().to_string_lossy();
