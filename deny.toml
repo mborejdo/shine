@@ -20,7 +20,7 @@ allow = [
     "0BSD",
     "CDLA-Permissive-2.0",
     "Unlicense",
-    # zune-jpeg (image's JPEG decoder) carries the Independent JPEG Group licence.
+    # jpeg-encoder derives from the Independent JPEG Group's code.
     "IJG",
 ]
 confidence-threshold = 0.9
