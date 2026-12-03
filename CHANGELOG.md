@@ -2,6 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follow semver.
 
+## 0.3.0 - 2026-12-03
+
+### Added
+
+- `#glow(from, to)[..]`: the glow fades from `from` on the content's left edge to `to` on its
+  right.
+
+### Fixed
+
+- Glowing text keeps clean edges: an antialiased pixel glows as much as it is ink (it glowed
+  fully, which ate into the letters). The gain map is stored at JPEG quality 98 (was 90).
+
 ## 0.2.0 - 2026-12-03
 
 ### Added

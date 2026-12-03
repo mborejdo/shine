@@ -58,6 +58,7 @@ Two functions are in scope in every document, no import needed:
 #halo(40)[#image("photo.png", width: 440pt)]          // a ring 40 pt wide around the outline
 #glow(0.8)[Software architect & fullstack engineer]   // the content glows at 80%
 #glow[Shiny]                                          // level 1
+#glow(0.2, 1.0)[Fades in]                             // dim on the left, full on the right
 ```
 
 shine renders the document once as it is, then once per `glow` level and `halo` width with that

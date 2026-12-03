@@ -133,7 +133,7 @@ pub fn shine(img: &RgbaImage, opt: &Options) -> Result<Shine, Error> {
         add_halo(img, &mut gain_map, &mut base, halo, halo_color);
     }
     let sdr = encode(base.as_raw(), w, h, ColorType::Rgb, opt.quality)?;
-    let gm = encode(gain_map.as_raw(), w, h, ColorType::Luma, 90)?;
+    let gm = encode(gain_map.as_raw(), w, h, ColorType::Luma, 98)?;
     Ok(Shine {
         jpeg: ultrahdr(&sdr, &gm, opt.boost.log2()),
         gain_map,

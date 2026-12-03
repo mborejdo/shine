@@ -42,3 +42,25 @@ fn a_bad_document_is_a_typst_error() {
     ));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn a_glow_fades_from_left_to_right() {
+    let dir = std::env::temp_dir().join(format!("shine-fade-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("fade.typ");
+    std::fs::write(
+        &path,
+        "#set page(width: 200pt, height: 50pt, margin: 0pt, fill: white)\n#place(dx: 10pt, dy: 10pt, glow(0.0, 1.0)[#rect(width: 180pt, height: 30pt, fill: black)])\n",
+    )
+    .unwrap();
+    let gm = render(&path, &Settings::default()).unwrap().gain_map;
+    let (left, mid, right) = (
+        gm.get_pixel(12, 25)[0],
+        gm.get_pixel(100, 25)[0],
+        gm.get_pixel(187, 25)[0],
+    );
+    assert!(left < 20, "left {left}");
+    assert!((110..=145).contains(&mid), "middle {mid}");
+    assert!(right > 235, "right {right}");
+    std::fs::remove_dir_all(&dir).ok();
+}

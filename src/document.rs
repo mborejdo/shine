@@ -2,7 +2,8 @@
 //!
 //! Two functions are in scope in every document, no import needed:
 //!
-//! - `#glow(0.8)[...]` (or `#glow[...]` for 1.0): the content glows at that level.
+//! - `#glow(0.8)[...]` (or `#glow[...]` for 1.0): the content glows at that level;
+//!   `#glow(0.2, 1.0)[...]` fades from 0.2 on its left edge to 1.0 on its right.
 //! - `#halo(40)[...]` (or `#halo[...]` for 40): a ring that many points wide glows around the
 //!   content's outline, a photo cutout or a shape.
 //!
@@ -30,7 +31,7 @@ use crate::{Error, Glow, Options, Shine, halo, shine};
 /// The functions every document gets, ahead of its own source.
 const PRELUDE: &str = r#"#let _shine-mode = sys.inputs.at("shine-mode", default: "")
 #let _shine-mark(kind, default, args) = { let pos = args.pos(); let (v, body) = if pos.len() >= 2 { (pos.at(0), pos.at(1)) } else { (default, pos.at(0)) }; let key = kind + ":" + str(v); [#metadata(key)<shine>]; if _shine-mode == key { hide(body) } else { body } }
-#let glow(..args) = _shine-mark("glow", 1.0, args)
+#let glow(..args) = { let pos = args.pos(); if pos.len() >= 3 { let key = "glow:" + str(pos.at(0)) + "~" + str(pos.at(1)); [#metadata(key)<shine>]; if _shine-mode == key { hide(pos.at(2)) } else { pos.at(2) } } else { _shine-mark("glow", 1.0, args) } }
 #let halo(..args) = _shine-mark("halo", 40, args)
 "#;
 
@@ -126,18 +127,15 @@ pub fn render(path: &Path, settings: &Settings) -> Result<Shine, Error> {
         let Some((kind, value)) = key.split_once(':') else {
             continue;
         };
-        let value: f32 = value
-            .parse()
-            .map_err(|_| Error::Typst(format!("{kind}: not a number: {value}")))?;
         let hidden = raster(key, ppi)?;
-        let cover = coverage(&base.rgb, &hidden.rgb, w, h);
+        let diff = difference(&base.rgb, &hidden.rgb, w, h);
         let layer = if kind == "glow" {
-            let level = value.clamp(0.0, 1.0);
-            GrayImage::from_fn(w, h, |x, y| {
-                Luma([(f32::from(cover.get_pixel(x, y)[0]) * level).round() as u8])
-            })
+            let (from, to) = levels(value)?;
+            glow_layer(&diff, from, to)
         } else {
-            halo(&fill_holes(&cover), value * ppi / 72.0)
+            // Generous: any visible change is the subject, so the ring stays outside it.
+            let width = levels(value)?.0;
+            halo(&fill_holes(&coverage(&diff, 48)), width * ppi / 72.0)
         };
         for (g, l) in gain.pixels_mut().zip(layer.pixels()) {
             g[0] = g[0].max(l[0]);
@@ -160,17 +158,78 @@ pub fn render(path: &Path, settings: &Settings) -> Result<Shine, Error> {
     )
 }
 
-/// Where two renders differ, 0 to 255: the content hidden in `hidden`. A channel difference of
-/// 48 or more counts as fully covered, so glyph edges keep their antialiasing.
-fn coverage(shown: &[u8], hidden: &[u8], w: u32, h: u32) -> GrayImage {
+/// `a` or `a~b` (a fade, `glow(a, b)`) as numbers.
+fn levels(value: &str) -> Result<(f32, f32), Error> {
+    let number = |v: &str| {
+        v.parse::<f32>()
+            .map_err(|_| Error::Typst(format!("not a number: {v}")))
+    };
+    if let Some((a, b)) = value.split_once('~') {
+        Ok((number(a)?, number(b)?))
+    } else {
+        let v = number(value)?;
+        Ok((v, v))
+    }
+}
+
+/// The gain of one `glow`: proportional to the ink (an antialiased edge glows as much as it is
+/// ink), fading from `from` on the content's left edge to `to` on its right.
+fn glow_layer(diff: &GrayImage, from: f32, to: f32) -> GrayImage {
+    let cover = coverage(diff, solid(diff));
+    let (left, right) = span(&cover);
+    let (from, to) = (from.clamp(0.0, 1.0), to.clamp(0.0, 1.0));
+    GrayImage::from_fn(cover.width(), cover.height(), |x, y| {
+        let t = if right > left {
+            x.saturating_sub(left) as f32 / (right - left) as f32
+        } else {
+            0.0
+        };
+        let level = (to - from).mul_add(t.min(1.0), from);
+        Luma([(f32::from(cover.get_pixel(x, y)[0]) * level).round() as u8])
+    })
+}
+
+/// The largest channel difference per pixel between two renders: the content hidden in
+/// `hidden`.
+fn difference(shown: &[u8], hidden: &[u8], w: u32, h: u32) -> GrayImage {
     GrayImage::from_fn(w, h, |x, y| {
         let at = ((y * w + x) * 3) as usize;
         let diff = (0..3)
             .map(|c| shown[at + c].abs_diff(hidden[at + c]))
             .max()
             .unwrap_or(0);
-        Luma([(u16::from(diff) * 255 / 48).min(255) as u8])
+        Luma([diff])
     })
+}
+
+/// `diff` scaled so that `full` and above count as fully covered (255).
+fn coverage(diff: &GrayImage, full: u8) -> GrayImage {
+    let full = u16::from(full.max(1));
+    GrayImage::from_fn(diff.width(), diff.height(), |x, y| {
+        Luma([(u16::from(diff.get_pixel(x, y)[0]) * 255 / full).min(255) as u8])
+    })
+}
+
+/// The difference a fully covered pixel shows: the 99th percentile of the changed pixels, so a
+/// glyph edge that is half ink gets half the glow instead of a full one.
+fn solid(diff: &GrayImage) -> u8 {
+    let mut changed: Vec<u8> = diff.pixels().map(|p| p[0]).filter(|&d| d > 8).collect();
+    if changed.is_empty() {
+        return 255;
+    }
+    changed.sort_unstable();
+    changed[(changed.len() - 1) * 99 / 100]
+}
+
+/// The leftmost and rightmost column with any coverage: where a fade starts and ends.
+fn span(cover: &GrayImage) -> (u32, u32) {
+    let columns = (0..cover.width())
+        .filter(|&x| (0..cover.height()).any(|y| cover.get_pixel(x, y)[0] > 0))
+        .collect::<Vec<_>>();
+    (
+        columns.first().copied().unwrap_or(0),
+        columns.last().copied().unwrap_or(0),
+    )
 }
 
 /// Marks enclosed gaps as covered: a photo pixel that happens to match the background would
