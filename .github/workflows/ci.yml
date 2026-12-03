@@ -50,3 +50,5 @@ jobs:
         run: |
           cargo run --release --locked -- examples/word.png -o out/word-halo.jpg --backdrop 0 --halo 60
           cargo run --release --locked -- examples/cloud.png -o out/cloud-shine.jpg --color '#ff4f00' --tolerance 90 --boost 6
+          cargo run --release --locked -- examples/card/card.typ -o out/card.jpg
+          cargo run --release --locked -- examples/card/card.typ --input theme=dark -o out/card-dark.jpg

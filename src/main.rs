@@ -1,15 +1,26 @@
-//! `shine`: an image in, an Ultra HDR JPEG out.
+//! `shine`: an image or a Typst document in, an Ultra HDR JPEG out.
 
 use clap::Parser;
 use shine::{Glow, Options};
 use std::path::PathBuf;
 
-/// An image in, a JPEG with an HDR gain map out: chosen pixels shine on HDR displays.
+/// An image or a Typst document in, a JPEG with an HDR gain map out: chosen pixels shine on HDR
+/// displays.
 #[derive(Debug, Parser)]
 #[command(version)]
 struct Args {
-    /// PNG or JPEG. With transparency, the backdrop glows (see --backdrop, --subject, --halo)
+    /// PNG or JPEG (with transparency, the backdrop glows: see --backdrop, --subject, --halo),
+    /// or a Typst file whose #glow and #halo content shines
     input: PathBuf,
+    /// Typst: a sys.inputs value, key=value (repeatable): --input theme=dark
+    #[arg(long = "input", value_name = "KEY=VALUE")]
+    input_value: Vec<String>,
+    /// Typst: also load the .otf and .ttf fonts in this directory (repeatable)
+    #[arg(long, value_name = "DIR")]
+    font_path: Vec<PathBuf>,
+    /// Typst: output width in pixels [default: one pixel per point]
+    #[arg(long, value_name = "PX")]
+    width: Option<u32>,
     /// Output JPEG [default: <input>-shine.jpg]
     #[arg(short, long)]
     out: Option<PathBuf>,
@@ -62,6 +73,9 @@ fn main() {
 }
 
 fn run(a: &Args) -> Result<(), String> {
+    if a.input.extension().and_then(|e| e.to_str()) == Some("typ") {
+        return document(a);
+    }
     let img = image::open(&a.input)
         .map_err(|e| format!("{}: {e}", a.input.display()))?
         .to_rgba8();
@@ -97,9 +111,46 @@ fn run(a: &Args) -> Result<(), String> {
         quality: a.quality,
     };
     let out = shine::shine(&img, &opt).map_err(|e| e.to_string())?;
+    write(a, &out)
+}
+
+#[cfg(feature = "typst")]
+fn document(a: &Args) -> Result<(), String> {
+    let inputs = a
+        .input_value
+        .iter()
+        .map(|kv| {
+            kv.split_once('=')
+                .map(|(k, v)| (k.to_owned(), v.to_owned()))
+                .ok_or_else(|| format!("--input: expected key=value, got {kv}"))
+        })
+        .collect::<Result<_, _>>()?;
+    let settings = shine::document::Settings {
+        width: a.width,
+        inputs,
+        font_dirs: a.font_path.clone(),
+        boost: a.boost,
+        quality: a.quality,
+    };
+    let out = shine::document::render(&a.input, &settings).map_err(|e| e.to_string())?;
+    write(a, &out)
+}
+
+#[cfg(not(feature = "typst"))]
+fn document(_: &Args) -> Result<(), String> {
+    Err("Typst documents need the `typst` feature".into())
+}
+
+/// Writes the JPEG (and with --debug the gain map) and prints the one-line report.
+fn write(a: &Args, out: &shine::Shine) -> Result<(), String> {
     let path = a.out.clone().unwrap_or_else(|| {
         let stem = a.input.file_stem().unwrap_or_default().to_string_lossy();
-        a.input.with_file_name(format!("{stem}-shine.jpg"))
+        let name = if a.input.extension().and_then(|e| e.to_str()) == Some("typ") {
+            format!("{stem}.jpg")
+        } else {
+            format!("{stem}-shine.jpg")
+        };
+        a.input.with_file_name(name)
     });
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -112,7 +163,7 @@ fn run(a: &Args) -> Result<(), String> {
             .save(&gm)
             .map_err(|e| format!("{}: {e}", gm.display()))?;
     }
-    let (w, h) = img.dimensions();
+    let (w, h) = out.gain_map.dimensions();
     let lit = out.gain_map.pixels().filter(|p| p[0] > 127).count() as f32 / (w * h) as f32;
     #[allow(clippy::print_stdout, reason = "the CLI's one-line report")]
     {

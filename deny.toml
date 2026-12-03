@@ -1,6 +1,20 @@
 # cargo-deny: advisories, licences, bans, sources. Run: cargo deny check
 [advisories]
 yanked = "deny"
+# Unmaintained crates and trusted-input advisories deep in the Typst stack (feature `typst`),
+# the same set as presiterm, where typstkit comes from. shine renders the user's own documents,
+# nothing attacker-facing; no fix upstream yet.
+ignore = [
+    "RUSTSEC-2024-0320", # yaml-rust (typst -> syntect)
+    "RUSTSEC-2024-0436", # paste
+    "RUSTSEC-2025-0141", # bincode 1.x (typst -> syntect)
+    "RUSTSEC-2026-0192", # ttf-parser unmaintained, successor skrifa
+    "RUSTSEC-2026-0206", # rustybuzz unmaintained, successor harfrust
+    "RUSTSEC-2026-0194", # quick-xml, trusted XML only
+    "RUSTSEC-2026-0195", # quick-xml, trusted XML only
+    "RUSTSEC-2024-0449", # unsafe-libyaml (typst)
+    "RUSTSEC-2026-0543", # chrono unmaintained (typst-as-lib), dates only
+]
 
 [bans]
 multiple-versions = "allow"
@@ -22,6 +36,9 @@ allow = [
     "Unlicense",
     # jpeg-encoder derives from the Independent JPEG Group's code.
     "IJG",
+    # The Typst stack (option-ext and others) and the vendored fonts (swatchbook).
+    "MPL-2.0",
+    "OFL-1.1",
 ]
 confidence-threshold = 0.9
 
@@ -29,3 +46,5 @@ confidence-threshold = 0.9
 unknown-registry = "deny"
 unknown-git = "deny"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# typstkit (in-process Typst), from presiterm, by tag.
+allow-git = ["https://github.com/mborejdo/presiterm"]

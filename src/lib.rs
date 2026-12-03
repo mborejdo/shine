@@ -14,6 +14,9 @@ use image::{GrayImage, Luma, Rgb, RgbImage, RgbaImage, imageops};
 use jpeg_encoder::{ColorType, Encoder};
 use std::fmt;
 
+#[cfg(feature = "typst")]
+pub mod document;
+
 /// What glows, and how bright.
 #[derive(Debug, Clone)]
 pub struct Options {
@@ -90,12 +93,14 @@ pub enum Error {
     Option(String),
     /// The JPEG encoder failed.
     Encode(String),
+    /// A Typst document did not compile or render (feature `typst`).
+    Typst(String),
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Option(s) | Self::Encode(s) => f.write_str(s),
+            Self::Option(s) | Self::Encode(s) | Self::Typst(s) => f.write_str(s),
         }
     }
 }
@@ -199,8 +204,20 @@ fn weights(img: &RgbaImage, base: &RgbImage, glow: &Glow) -> Result<GrayImage, E
     })
 }
 
-/// Spreads the subject outward and keeps the part outside it: a ring that fades out. With a
-/// colour, the ring is painted into the base as well.
+/// A ring `width` px wide around the opaque part of `coverage` (0 = outside, 255 = inside):
+/// the subject spread outward, minus the subject, fading out. 255 at its brightest.
+#[must_use]
+pub fn halo(coverage: &GrayImage, width: f32) -> GrayImage {
+    let spread = imageops::blur(coverage, width / 2.0);
+    GrayImage::from_fn(coverage.width(), coverage.height(), |x, y| {
+        let inside = f32::from(coverage.get_pixel(x, y)[0]) / 255.0;
+        let ring = (f32::from(spread.get_pixel(x, y)[0]) / 255.0 * 2.0).min(1.0) * (1.0 - inside);
+        Luma([(smooth(ring) * 255.0).round() as u8])
+    })
+}
+
+/// Adds a [`halo`] around the opaque part of `img` to the gain map; with a colour, paints the
+/// ring into the base as well.
 fn add_halo(
     img: &RgbaImage,
     gm: &mut GrayImage,
@@ -211,17 +228,16 @@ fn add_halo(
     let alpha = GrayImage::from_fn(img.width(), img.height(), |x, y| {
         Luma([img.get_pixel(x, y)[3]])
     });
-    let spread = imageops::blur(&alpha, width / 2.0);
+    let ring = halo(&alpha, width);
     for (x, y, p) in gm.enumerate_pixels_mut() {
-        let inside = f32::from(alpha.get_pixel(x, y)[0]) / 255.0;
-        let ring = (f32::from(spread.get_pixel(x, y)[0]) / 255.0 * 2.0).min(1.0) * (1.0 - inside);
-        let ring = smooth(ring);
-        p[0] = p[0].max((ring * 255.0).round() as u8);
+        let r = ring.get_pixel(x, y)[0];
+        p[0] = p[0].max(r);
         if let Some(c) = color {
+            let t = f32::from(r) / 255.0;
             let b = base.get_pixel_mut(x, y);
             for i in 0..3 {
                 b[i] = f32::from(c[i])
-                    .mul_add(ring, f32::from(b[i]) * (1.0 - ring))
+                    .mul_add(t, f32::from(b[i]) * (1.0 - t))
                     .round() as u8;
             }
         }
