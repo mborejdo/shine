@@ -7,7 +7,6 @@ authors = ["Michael Borejdo <mborejdo@gmail.com>"]
 description = "An image in, an Ultra HDR JPEG out: a gain map makes chosen pixels shine brighter than white on HDR displays."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/mborejdo/shine"
-homepage = "https://github.com/mborejdo/shine"
 # Installed from git (cargo install --git) or as a release binary, never from crates.io.
 publish = false
 readme = "README.md"
