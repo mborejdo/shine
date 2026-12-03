@@ -1,0 +1,65 @@
+[package]
+name = "shine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+authors = ["Michael Borejdo <mborejdo@gmail.com>"]
+description = "An image in, an Ultra HDR JPEG out: a gain map makes chosen pixels shine brighter than white on HDR displays."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/mborejdo/shine"
+homepage = "https://github.com/mborejdo/shine"
+# Installed from git (cargo install --git) or as a release binary, never from crates.io.
+publish = false
+readme = "README.md"
+keywords = ["hdr", "gain-map", "ultrahdr", "jpeg", "image"]
+categories = ["multimedia::images", "command-line-utilities"]
+include = ["src/**", "README.md", "CHANGELOG.md", "LICENSE-*", "Cargo.toml"]
+
+[features]
+default = ["cli"]
+# The `shine` binary.
+cli = ["dep:clap"]
+
+[[bin]]
+name = "shine"
+required-features = ["cli"]
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"], optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+jpeg-encoder = "0.7.1"
+
+[lints.rust]
+unsafe_code = "forbid"
+unreachable_pub = "warn"
+missing_debug_implementations = "warn"
+missing_docs = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+multiple_crate_versions = "allow"
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+too_long_first_doc_paragraph = "allow"
+redundant_pub_crate = "allow"
+# Pixel maths: u8 <-> f32 and image sizes, all range-checked where it matters.
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
+cast_precision_loss = "allow"
+cast_lossless = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+
+[profile.release]
+lto = "thin"
+strip = true
